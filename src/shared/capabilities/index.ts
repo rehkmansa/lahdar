@@ -2,19 +2,14 @@ export * from "./types";
 export * from "./github";
 
 import type { CapabilityDefinition } from "./types";
-import {
-  githubCreateIssue,
-  githubCommentIssue,
-  githubListIssues,
-} from "./github";
+import { githubCapabilities } from "./github";
 
 /**
  * Registry mapping capability name to its definition.
+ * All GitHub capabilities (26 total) are automatically imported from the github module.
  */
 export const CAPABILITY_REGISTRY = {
-  "github.createIssue": githubCreateIssue,
-  "github.commentIssue": githubCommentIssue,
-  "github.listIssues": githubListIssues,
+  ...githubCapabilities,
 } as const;
 
 export type CapabilityName = keyof typeof CAPABILITY_REGISTRY;

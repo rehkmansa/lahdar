@@ -123,6 +123,24 @@ export async function executeRoute(server: FastifyInstance) {
         };
       }
 
+      // 7.5. Verify OAuth scopes
+      const requiredScopes = capabilityDef.oauthScopes;
+      const hasPermission = requiredScopes.every((scope) =>
+        credential.scopes.includes(scope)
+      );
+
+      if (!hasPermission) {
+        const missingScopes = requiredScopes.filter(
+          (s) => !credential.scopes.includes(s)
+        );
+        reply.status(403);
+        return {
+          success: false,
+          error: `Missing required OAuth scopes: ${missingScopes.join(', ')}`,
+          code: 'INSUFFICIENT_SCOPES',
+        };
+      }
+
       // 8. Validate input against capability's schema
       const inputParseResult = capabilityDef.inputSchema.safeParse(input);
       if (!inputParseResult.success) {

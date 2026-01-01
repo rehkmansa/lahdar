@@ -20,6 +20,7 @@
     "@octokit/rest": "^22.0.1",
     "@prisma/client": "5",
     "fastify": "^5.6.2",
+    "fastify-plugin": "^5.1.0",
     "zod": "^4.3.4"
   }
 }

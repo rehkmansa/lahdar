@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import fp from "fastify-plugin";
 import { prisma } from "../db";
 
 declare module "fastify" {
@@ -11,7 +12,7 @@ declare module "fastify" {
   }
 }
 
-export async function authMiddleware(server: FastifyInstance) {
+async function authMiddlewarePlugin(server: FastifyInstance) {
   server.decorateRequest("app", undefined);
 
   server.addHook("preHandler", async (request: FastifyRequest, reply: FastifyReply) => {
@@ -40,3 +41,7 @@ export async function authMiddleware(server: FastifyInstance) {
     request.app = app;
   });
 }
+
+export const authMiddleware = fp(authMiddlewarePlugin, {
+  name: "auth-middleware",
+});

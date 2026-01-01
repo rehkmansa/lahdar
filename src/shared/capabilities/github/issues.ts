@@ -1,33 +1,37 @@
 import { z } from "zod";
-import type { CapabilityDefinition } from "./types";
+import type { CapabilityDefinition } from "../types";
+import {
+  RepoIdentifierSchema,
+  PaginationInputSchema,
+  IssueStateSchema,
+  GitHubUrlSchema,
+  ISODateStringSchema,
+} from "./common";
+
+// ============================================
+// ISSUES
+// ============================================
 
 // --- Input Schemas ---
 
-export const CreateIssueInputSchema = z.object({
-  owner: z.string().min(1),
-  repo: z.string().min(1),
-  title: z.string().min(1),
+export const CreateIssueInputSchema = RepoIdentifierSchema.extend({
+  title: z.string().min(1, "Title is required"),
   body: z.string().optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
 });
 export type CreateIssueInput = z.infer<typeof CreateIssueInputSchema>;
 
-export const CommentIssueInputSchema = z.object({
-  owner: z.string().min(1),
-  repo: z.string().min(1),
-  issueNumber: z.number().int().positive(),
-  body: z.string().min(1),
+export const CommentIssueInputSchema = RepoIdentifierSchema.extend({
+  issueNumber: z.number().int().positive("Issue number must be positive"),
+  body: z.string().min(1, "Comment body is required"),
 });
 export type CommentIssueInput = z.infer<typeof CommentIssueInputSchema>;
 
-export const ListIssuesInputSchema = z.object({
-  owner: z.string().min(1),
-  repo: z.string().min(1),
-  state: z.enum(["open", "closed", "all"]).optional(),
+export const ListIssuesInputSchema = RepoIdentifierSchema.extend({
+  state: IssueStateSchema.optional(),
   labels: z.array(z.string()).optional(),
-  perPage: z.number().int().min(1).max(100).optional(),
-  page: z.number().int().min(1).optional(),
+  ...PaginationInputSchema.shape,
 });
 export type ListIssuesInput = z.infer<typeof ListIssuesInputSchema>;
 
@@ -35,16 +39,16 @@ export type ListIssuesInput = z.infer<typeof ListIssuesInputSchema>;
 
 export const CreateIssueOutputSchema = z.object({
   issueNumber: z.number().int().positive(),
-  url: z.string().url(),
+  url: GitHubUrlSchema,
   state: z.string(),
-  createdAt: z.string(),
+  createdAt: ISODateStringSchema,
 });
 export type CreateIssueOutput = z.infer<typeof CreateIssueOutputSchema>;
 
 export const CommentIssueOutputSchema = z.object({
   commentId: z.number().int().positive(),
-  url: z.string().url(),
-  createdAt: z.string(),
+  url: GitHubUrlSchema,
+  createdAt: ISODateStringSchema,
 });
 export type CommentIssueOutput = z.infer<typeof CommentIssueOutputSchema>;
 
@@ -52,9 +56,9 @@ const IssueSchema = z.object({
   number: z.number().int().positive(),
   title: z.string(),
   state: z.string(),
-  url: z.string().url(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  url: GitHubUrlSchema,
+  createdAt: ISODateStringSchema,
+  updatedAt: ISODateStringSchema,
 });
 
 export const ListIssuesOutputSchema = z.object({
@@ -100,3 +104,10 @@ export const githubListIssues: CapabilityDefinition<
   oauthScopes: ["repo"],
   riskLevel: "read",
 };
+
+//Export all issue capabilities for easy access
+export const issueCapabilities = {
+  "github.createIssue": githubCreateIssue,
+  "github.commentIssue": githubCommentIssue,
+  "github.listIssues": githubListIssues,
+} as const;
