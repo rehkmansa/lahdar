@@ -1,37 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getCapability } from '../shared/capabilities';
+import {
+  ExecuteRequestSchema,
+  type ExecuteRequest,
+  type ExecuteResponse,
+  type ExecuteErrorResponse,
+} from '../shared/api';
 import { prisma } from './db';
 import { executeGitHubCapability, type GitHubCapability } from './integrations/github';
-
-/**
- * Request schema for /execute endpoint.
- * Note: App is validated via auth middleware (API key in Authorization header)
- */
-const ExecuteRequestSchema = z.object({
-  endUserId: z.string().min(1, 'endUserId is required'),
-  agentId: z.uuid('agentId must be a valid UUID'),
-  capability: z.string().min(1, 'capability is required'),
-  input: z.record(z.string(), z.unknown()),
-});
-
-type ExecuteRequest = z.infer<typeof ExecuteRequestSchema>;
-
-interface ExecuteResponse {
-  success: true;
-  executionId: string;
-  capability: string;
-  result: unknown;
-  executedAt: string;
-  durationMs: number;
-}
-
-interface ExecuteErrorResponse {
-  success: false;
-  error: string;
-  code?: string;
-  details?: unknown;
-}
 
 /**
  * Extracts integration name from capability (e.g., "github.createIssue" -> "github")
@@ -61,7 +38,7 @@ export async function executeRoute(server: FastifyInstance) {
           success: false,
           error: 'Invalid request body',
           code: 'INVALID_REQUEST',
-          details: parseResult.error.flatten(),
+          details: z.treeifyError(parseResult.error),
         };
       }
 
@@ -149,7 +126,7 @@ export async function executeRoute(server: FastifyInstance) {
           success: false,
           error: 'Invalid input for capability',
           code: 'INVALID_INPUT',
-          details: inputParseResult.error.flatten(),
+          details: z.treeifyError(inputParseResult.error),
         };
       }
 

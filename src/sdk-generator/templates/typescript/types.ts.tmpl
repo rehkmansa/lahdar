@@ -1,0 +1,46 @@
+/**
+ * Lahdar SDK Types
+ * Auto-generated - do not edit
+ */
+
+export interface LahdarConfig {
+  /**
+   * API key for authentication
+   */
+  apiKey: string;
+
+  /**
+   * Agent ID to use for all executions
+   */
+  agentId: string;
+
+  /**
+   * Base URL for the Lahdar API
+   * @default "https://api.lahdar.com"
+   */
+  baseUrl?: string;
+
+  /**
+   * Request timeout in milliseconds
+   * @default 30000
+   */
+  timeout?: number;
+}
+
+export interface ExecuteResponse<T = unknown> {
+  success: true;
+  executionId: string;
+  capability: string;
+  result: T;
+  executedAt: string;
+  durationMs: number;
+}
+
+export interface ExecuteErrorResponse {
+  success: false;
+  error: string;
+  code?: string;
+  details?: unknown;
+}
+
+export type ExecuteResult<T = unknown> = ExecuteResponse<T> | ExecuteErrorResponse;

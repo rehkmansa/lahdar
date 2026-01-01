@@ -1,0 +1,58 @@
+/**
+ * Lahdar SDK Errors
+ * Auto-generated - do not edit
+ */
+
+export class LahdarError extends Error {
+  readonly code: string;
+  readonly details?: unknown;
+
+  constructor(message: string, code: string, details?: unknown) {
+    super(message);
+    this.name = "LahdarError";
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export class ValidationError extends LahdarError {
+  constructor(message: string, details?: unknown) {
+    super(message, "VALIDATION_ERROR", details);
+    this.name = "ValidationError";
+  }
+}
+
+export class AuthenticationError extends LahdarError {
+  constructor(message: string = "Invalid or missing API key") {
+    super(message, "UNAUTHORIZED");
+    this.name = "AuthenticationError";
+  }
+}
+
+export class CapabilityNotFoundError extends LahdarError {
+  constructor(capability: string) {
+    super(`Capability '${capability}' not found`, "CAPABILITY_NOT_FOUND");
+    this.name = "CapabilityNotFoundError";
+  }
+}
+
+export class PermissionError extends LahdarError {
+  constructor(message: string, code: string = "PERMISSION_DENIED") {
+    super(message, code);
+    this.name = "PermissionError";
+  }
+}
+
+export class ExecutionError extends LahdarError {
+  constructor(message: string, code: string, details?: unknown) {
+    super(message, code, details);
+    this.name = "ExecutionError";
+  }
+}
+
+export class NetworkError extends LahdarError {
+  constructor(message: string = "Network request failed") {
+    super(message, "NETWORK_ERROR");
+    this.name = "NetworkError";
+  }
+}

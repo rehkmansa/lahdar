@@ -2,10 +2,18 @@
   "name": "lahdar",
   "version": "0.1.0",
   "type": "module",
+  "exports": {
+    ".": "./src/server/index.ts",
+    "./shared": "./src/shared/index.ts"
+  },
   "scripts": {
     "dev": "bun run --watch src/server/index.ts",
     "start": "bun run src/server/index.ts",
     "build": "bun build src/server/index.ts --outdir=dist --target=bun",
+    "generate:schemas": "bun scripts/generate-schemas.ts",
+    "sdk:generate": "bun src/sdk-generator/index.ts --all",
+    "sdk:generate:ts": "bun src/sdk-generator/index.ts --lang=typescript",
+    "sdk:publish:ts": "cd src/sdk-generator/generated/typescript && npm publish",
     "db:generate": "bunx prisma generate",
     "db:push": "bunx prisma db push",
     "db:migrate": "bunx prisma migrate dev",

@@ -1,0 +1,105 @@
+/**
+ * {{INTEGRATION_TITLE}} Integration
+ * Auto-generated - do not edit
+ */
+
+import type { LahdarConfig, ExecuteResponse, ExecuteErrorResponse } from "./types";
+import { ValidationError, AuthenticationError, PermissionError, ExecutionError, NetworkError, LahdarError } from "./errors";
+import Ajv from "ajv";
+import capabilities from "./capabilities.json";
+
+// Type definitions
+{{TYPE_DEFINITIONS}}
+
+// Find capability schema by name
+function getCapabilitySchema(name: string) {
+  return capabilities.capabilities.find((c: any) => c.name === name);
+}
+
+export class {{INTEGRATION_CLASS}} {
+  private config: Required<LahdarConfig>;
+  private ajv: Ajv;
+
+  constructor(config: LahdarConfig) {
+    this.config = {
+      apiKey: config.apiKey,
+      agentId: config.agentId,
+      baseUrl: config.baseUrl ?? "https://api.lahdar.com",
+      timeout: config.timeout ?? 30000,
+    };
+    this.ajv = new Ajv({ allErrors: true });
+  }
+
+  private async execute<TInput, TOutput>(
+    capability: string,
+    endUserId: string,
+    input: TInput
+  ): Promise<TOutput> {
+    // Validate input against JSON Schema
+    const schema = getCapabilitySchema(capability);
+    if (!schema) {
+      throw new LahdarError(`Unknown capability: ${capability}`, "UNKNOWN_CAPABILITY");
+    }
+
+    const validate = this.ajv.compile(schema.inputSchema);
+    if (!validate(input)) {
+      throw new ValidationError(
+        `Invalid input for ${capability}`,
+        validate.errors
+      );
+    }
+
+    // Make API request
+    const url = `${this.config.baseUrl}/execute`;
+    const body = JSON.stringify({
+      endUserId,
+      agentId: this.config.agentId,
+      capability,
+      input,
+    });
+
+    let response: Response;
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), this.config.timeout);
+
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.config.apiKey}`,
+        },
+        body,
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new NetworkError(`Request timed out after ${this.config.timeout}ms`);
+      }
+      throw new NetworkError(error instanceof Error ? error.message : "Network request failed");
+    }
+
+    const data = await response.json() as ExecuteResponse<TOutput> | ExecuteErrorResponse;
+
+    if (data.success) {
+      return data.result;
+    }
+
+    // Handle error
+    const { code, error, details } = data;
+    switch (code) {
+      case "UNAUTHORIZED":
+        throw new AuthenticationError(error);
+      case "CAPABILITY_NOT_ALLOWED":
+      case "CREDENTIAL_MISSING":
+      case "INSUFFICIENT_SCOPES":
+        throw new PermissionError(error, code);
+      default:
+        throw new ExecutionError(error, code ?? "UNKNOWN_ERROR", details);
+    }
+  }
+
+{{METHODS}}
+}

@@ -1,0 +1,39 @@
+/**
+ * Lahdar SDK Client
+ * Auto-generated - do not edit
+ */
+
+import type { LahdarConfig } from "./types";
+{{INTEGRATION_IMPORTS}}
+
+/**
+ * Lahdar client for executing capabilities.
+ *
+ * @example
+ * ```ts
+ * const client = new LahdarClient({
+ *   apiKey: 'lhdr_xxx',
+ *   agentId: 'agent-uuid',
+ * });
+ *
+ * const issue = await client.github.createIssue('user-123', {
+ *   owner: 'acme',
+ *   repo: 'project',
+ *   title: 'Bug report',
+ * });
+ * ```
+ */
+export class LahdarClient {
+{{INTEGRATION_PROPERTIES}}
+
+  constructor(config: LahdarConfig) {
+    if (!config.apiKey) {
+      throw new Error("apiKey is required");
+    }
+    if (!config.agentId) {
+      throw new Error("agentId is required");
+    }
+
+{{INTEGRATION_ASSIGNMENTS}}
+  }
+}
