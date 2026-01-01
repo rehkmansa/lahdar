@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Builder {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  apps App[]
+}
+
+model App {
+  id        String   @id @default(uuid())
+  builderId String
+  name      String
+  apiKey    String   @unique
+  createdAt DateTime @default(now())
+
+  builder  Builder   @relation(fields: [builderId], references: [id], onDelete: Cascade)
+  agents   Agent[]
+  endUsers EndUser[]
+
+  @@index([builderId])
+  @@index([apiKey])
+}
+
+model Agent {
+  id                  String   @id @default(uuid())
+  appId               String
+  name                String
+  allowedCapabilities String[]
+  createdAt           DateTime @default(now())
+
+  app        App         @relation(fields: [appId], references: [id], onDelete: Cascade)
+  executions Execution[]
+
+  @@index([appId])
+}
+
+model EndUser {
+  id         String   @id @default(uuid())
+  appId      String
+  externalId String
+  createdAt  DateTime @default(now())
+
+  app         App          @relation(fields: [appId], references: [id], onDelete: Cascade)
+  credentials Credential[]
+  executions  Execution[]
+
+  @@unique([appId, externalId])
+  @@index([appId])
+}
+
+model Credential {
+  id           String    @id @default(uuid())
+  endUserId    String
+  integration  String
+  accessToken  String
+  refreshToken String?
+  expiresAt    DateTime?
+  scopes       String[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  endUser EndUser @relation(fields: [endUserId], references: [id], onDelete: Cascade)
+
+  @@unique([endUserId, integration])
+  @@index([endUserId])
+}
+
+model Execution {
+  id         String   @id @default(uuid())
+  appId      String
+  endUserId  String
+  agentId    String
+  capability String
+  input      Json
+  output     Json?
+  status     String
+  error      String?
+  durationMs Int
+  executedAt DateTime @default(now())
+
+  endUser EndUser @relation(fields: [endUserId], references: [id])
+  agent   Agent   @relation(fields: [agentId], references: [id])
+
+  @@index([appId])
+  @@index([endUserId])
+  @@index([agentId])
+  @@index([capability])
+  @@index([executedAt])
+}
