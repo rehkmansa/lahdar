@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import fp from "fastify-plugin";
-import { createClerkClient } from "@clerk/backend";
+import { createClerkClient, verifyToken } from "@clerk/backend";
 import { prisma } from "../db";
 
 declare module "fastify" {
@@ -23,8 +23,8 @@ async function clerkAuthMiddlewarePlugin(server: FastifyInstance) {
   server.decorateRequest("builder", undefined);
 
   server.addHook("preHandler", async (request: FastifyRequest, reply: FastifyReply) => {
-    // Only protect /builders and /apps routes
-    if (!request.url.startsWith("/builders") && !request.url.startsWith("/apps")) {
+    // Only protect /builders, /apps, and /oauth-apps routes
+    if (!request.url.startsWith("/builders") && !request.url.startsWith("/apps") && !request.url.startsWith("/oauth-apps")) {
       return;
     }
 
@@ -42,18 +42,23 @@ async function clerkAuthMiddlewarePlugin(server: FastifyInstance) {
     }
 
     try {
-      // Verify session with Clerk
-      const session = await clerkClient.sessions.verifySession(sessionToken, process.env.CLERK_SECRET_KEY!);
+      // Verify JWT token with Clerk
+      const verifiedToken = await verifyToken(sessionToken, {
+        secretKey: process.env.CLERK_SECRET_KEY!,
+      });
 
-      if (!session.userId) {
+      // Extract user ID from JWT 'sub' claim
+      const userId = verifiedToken.sub;
+
+      if (!userId) {
         return reply.status(401).send({
-          error: "Invalid session token",
+          error: "Invalid token: missing user ID",
           code: "UNAUTHORIZED",
         });
       }
 
       // Get Clerk user data
-      const clerkUser = await clerkClient.users.getUser(session.userId);
+      const clerkUser = await clerkClient.users.getUser(userId);
 
       const email = clerkUser.emailAddresses.find((e) => e.id === clerkUser.primaryEmailAddressId)?.emailAddress;
       const name = clerkUser.firstName && clerkUser.lastName
@@ -69,9 +74,9 @@ async function clerkAuthMiddlewarePlugin(server: FastifyInstance) {
 
       // Auto-upsert builder (sync from Clerk)
       const builder = await prisma.builder.upsert({
-        where: { clerkId: session.userId },
+        where: { clerkId: userId },
         create: {
-          clerkId: session.userId,
+          clerkId: userId,
           email,
           name,
           tier: "free",

@@ -18,7 +18,7 @@ interface ClerkWebhookEvent {
 }
 
 export async function webhookRoutes(server: FastifyInstance) {
-  server.post("/webhooks/clerk", async (request, reply) => {
+  server.post("/webhook/clerk", async (request, reply) => {
     const webhookSecret = process.env.CLERK_WEBHOOK_SECRET;
 
     if (!webhookSecret) {
