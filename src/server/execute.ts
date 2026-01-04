@@ -9,6 +9,7 @@ import {
 } from '../shared/api';
 import { prisma } from './db';
 import { executeGitHubCapability, type GitHubCapability } from './integrations/github';
+import { checkQuota, consumeQuota } from './services/quota';
 
 /**
  * Extracts integration name from capability (e.g., "github.createIssue" -> "github")
@@ -52,6 +53,31 @@ export async function executeRoute(server: FastifyInstance) {
           success: false,
           error: `Capability '${capability}' not found`,
           code: 'CAPABILITY_NOT_FOUND',
+        };
+      }
+
+      // 3.5. Check quota (rate limiting)
+      const builder = await prisma.builder.findUnique({
+        where: { id: app.builderId },
+        select: { tier: true },
+      });
+
+      if (!builder) {
+        reply.status(500);
+        return {
+          success: false,
+          error: 'Builder not found',
+          code: 'BUILDER_NOT_FOUND',
+        };
+      }
+
+      const quotaCheck = await checkQuota(app.builderId, app.id, builder.tier);
+      if (!quotaCheck.allowed) {
+        reply.status(429);
+        return {
+          success: false,
+          error: quotaCheck.error!,
+          code: 'QUOTA_EXCEEDED',
         };
       }
 
@@ -196,6 +222,9 @@ export async function executeRoute(server: FastifyInstance) {
         },
       });
 
+      // 11. Consume quota (increment usage counters)
+      await consumeQuota(app.builderId, app.id);
+
       server.log.info({
         event: 'execution',
         executionId: execution.id,
@@ -204,6 +233,7 @@ export async function executeRoute(server: FastifyInstance) {
         agentId: agent.id,
         capability,
         durationMs,
+        quotaRemaining: quotaCheck.remaining! - 1,
       });
 
       return {
@@ -213,6 +243,7 @@ export async function executeRoute(server: FastifyInstance) {
         result,
         executedAt: executedAt.toISOString(),
         durationMs,
+        quotaRemaining: quotaCheck.remaining! - 1,
       };
     }
   );

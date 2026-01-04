@@ -20,6 +20,11 @@ export async function agentRoutes(server: FastifyInstance) {
   server.post<{ Params: { appId: string } }>(
     "/apps/:appId/agents",
     async (request, reply) => {
+      if (!request.builder) {
+        reply.status(401);
+        return { error: "Unauthorized" };
+      }
+
       const { appId } = request.params;
       const parsed = CreateAgentSchema.safeParse(request.body);
 
@@ -32,6 +37,12 @@ export async function agentRoutes(server: FastifyInstance) {
       if (!app) {
         reply.status(404);
         return { error: "App not found" };
+      }
+
+      // Ownership check
+      if (app.builderId !== request.builder.id) {
+        reply.status(403);
+        return { error: "Forbidden - can only create agents for own apps" };
       }
 
       const { name, allowedCapabilities } = parsed.data;
@@ -59,12 +70,23 @@ export async function agentRoutes(server: FastifyInstance) {
   server.get<{ Params: { appId: string } }>(
     "/apps/:appId/agents",
     async (request, reply) => {
+      if (!request.builder) {
+        reply.status(401);
+        return { error: "Unauthorized" };
+      }
+
       const { appId } = request.params;
 
       const app = await prisma.app.findUnique({ where: { id: appId } });
       if (!app) {
         reply.status(404);
         return { error: "App not found" };
+      }
+
+      // Ownership check
+      if (app.builderId !== request.builder.id) {
+        reply.status(403);
+        return { error: "Forbidden - can only list agents for own apps" };
       }
 
       const agents = await prisma.agent.findMany({
@@ -86,16 +108,27 @@ export async function agentRoutes(server: FastifyInstance) {
   server.get<{ Params: { appId: string; id: string } }>(
     "/apps/:appId/agents/:id",
     async (request, reply) => {
+      if (!request.builder) {
+        reply.status(401);
+        return { error: "Unauthorized" };
+      }
+
       const { appId, id } = request.params;
 
       const agent = await prisma.agent.findFirst({
         where: { id, appId },
-        include: { _count: { select: { executions: true } } },
+        include: { app: true, _count: { select: { executions: true } } },
       });
 
       if (!agent) {
         reply.status(404);
         return { error: "Agent not found" };
+      }
+
+      // Ownership check via app
+      if (agent.app.builderId !== request.builder.id) {
+        reply.status(403);
+        return { error: "Forbidden - can only access agents for own apps" };
       }
 
       return {
@@ -113,6 +146,11 @@ export async function agentRoutes(server: FastifyInstance) {
   server.patch<{ Params: { appId: string; id: string } }>(
     "/apps/:appId/agents/:id",
     async (request, reply) => {
+      if (!request.builder) {
+        reply.status(401);
+        return { error: "Unauthorized" };
+      }
+
       const { appId, id } = request.params;
       const parsed = UpdateAgentSchema.safeParse(request.body);
 
@@ -121,10 +159,19 @@ export async function agentRoutes(server: FastifyInstance) {
         return { error: "Invalid request", details: parsed.error.flatten() };
       }
 
-      const agent = await prisma.agent.findFirst({ where: { id, appId } });
+      const agent = await prisma.agent.findFirst({
+        where: { id, appId },
+        include: { app: true },
+      });
       if (!agent) {
         reply.status(404);
         return { error: "Agent not found" };
+      }
+
+      // Ownership check via app
+      if (agent.app.builderId !== request.builder.id) {
+        reply.status(403);
+        return { error: "Forbidden - can only update agents for own apps" };
       }
 
       const { name, allowedCapabilities } = parsed.data;
@@ -154,12 +201,26 @@ export async function agentRoutes(server: FastifyInstance) {
   server.delete<{ Params: { appId: string; id: string } }>(
     "/apps/:appId/agents/:id",
     async (request, reply) => {
+      if (!request.builder) {
+        reply.status(401);
+        return { error: "Unauthorized" };
+      }
+
       const { appId, id } = request.params;
 
-      const agent = await prisma.agent.findFirst({ where: { id, appId } });
+      const agent = await prisma.agent.findFirst({
+        where: { id, appId },
+        include: { app: true },
+      });
       if (!agent) {
         reply.status(404);
         return { error: "Agent not found" };
+      }
+
+      // Ownership check via app
+      if (agent.app.builderId !== request.builder.id) {
+        reply.status(403);
+        return { error: "Forbidden - can only delete agents for own apps" };
       }
 
       await prisma.agent.delete({ where: { id } });
@@ -172,12 +233,26 @@ export async function agentRoutes(server: FastifyInstance) {
   server.get<{ Params: { appId: string; id: string } }>(
     "/apps/:appId/agents/:id/tools",
     async (request, reply) => {
+      if (!request.builder) {
+        reply.status(401);
+        return { error: "Unauthorized" };
+      }
+
       const { appId, id } = request.params;
 
-      const agent = await prisma.agent.findFirst({ where: { id, appId } });
+      const agent = await prisma.agent.findFirst({
+        where: { id, appId },
+        include: { app: true },
+      });
       if (!agent) {
         reply.status(404);
         return { error: "Agent not found" };
+      }
+
+      // Ownership check via app
+      if (agent.app.builderId !== request.builder.id) {
+        reply.status(403);
+        return { error: "Forbidden - can only access agents for own apps" };
       }
 
       const allCapabilities = listCapabilities();

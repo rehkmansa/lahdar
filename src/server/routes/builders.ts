@@ -1,40 +1,43 @@
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
 import { prisma } from "../db";
 
-const CreateBuilderSchema = z.object({
-  name: z.string().min(1),
-  email: z.string().email(),
-});
-
 export async function builderRoutes(server: FastifyInstance) {
-  // Create builder
-  server.post("/builders", async (request, reply) => {
-    const parsed = CreateBuilderSchema.safeParse(request.body);
+  // NOTE: POST /builders removed - builders are auto-created via Clerk webhook
 
-    if (!parsed.success) {
-      reply.status(400);
-      return { error: "Invalid request", details: parsed.error.flatten() };
+  // Get builder profile (own record only)
+  server.get("/builders/me", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
     }
 
-    const { name, email } = parsed.data;
-
-    const existing = await prisma.builder.findUnique({ where: { email } });
-    if (existing) {
-      reply.status(409);
-      return { error: "Builder with this email already exists" };
-    }
-
-    const builder = await prisma.builder.create({
-      data: { name, email },
+    const builder = await prisma.builder.findUnique({
+      where: { id: request.builder.id },
+      include: { apps: true },
     });
+
+    if (!builder) {
+      reply.status(404);
+      return { error: "Builder not found" };
+    }
 
     return builder;
   });
 
-  // Get builder by ID
+  // Get builder by ID (with ownership check)
   server.get<{ Params: { id: string } }>("/builders/:id", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
+    }
+
     const { id } = request.params;
+
+    // Only allow builders to access their own record
+    if (id !== request.builder.id) {
+      reply.status(403);
+      return { error: "Forbidden - can only access own builder record" };
+    }
 
     const builder = await prisma.builder.findUnique({
       where: { id },
@@ -49,8 +52,13 @@ export async function builderRoutes(server: FastifyInstance) {
     return builder;
   });
 
-  // List builders (admin only, for testing)
-  server.get("/builders", async () => {
+  // List builders (admin only, for testing - TODO: add admin role check)
+  server.get("/builders", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
+    }
+
     const builders = await prisma.builder.findMany({
       include: { apps: { select: { id: true, name: true } } },
     });

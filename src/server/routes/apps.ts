@@ -10,13 +10,17 @@ function generateApiKey(): string {
 }
 
 const CreateAppSchema = z.object({
-  builderId: z.string().uuid(),
   name: z.string().min(1),
 });
 
 export async function appRoutes(server: FastifyInstance) {
   // Create app (returns API key - only shown once)
   server.post("/apps", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
+    }
+
     const parsed = CreateAppSchema.safeParse(request.body);
 
     if (!parsed.success) {
@@ -24,18 +28,16 @@ export async function appRoutes(server: FastifyInstance) {
       return { error: "Invalid request", details: parsed.error.flatten() };
     }
 
-    const { builderId, name } = parsed.data;
-
-    const builder = await prisma.builder.findUnique({ where: { id: builderId } });
-    if (!builder) {
-      reply.status(404);
-      return { error: "Builder not found" };
-    }
+    const { name } = parsed.data;
 
     const apiKey = generateApiKey();
 
     const app = await prisma.app.create({
-      data: { builderId, name, apiKey },
+      data: {
+        builderId: request.builder.id,
+        name,
+        apiKey,
+      },
     });
 
     // Return with API key visible (only time it's shown in full)
@@ -51,6 +53,11 @@ export async function appRoutes(server: FastifyInstance) {
 
   // Get app by ID (API key masked)
   server.get<{ Params: { id: string } }>("/apps/:id", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
+    }
+
     const { id } = request.params;
 
     const app = await prisma.app.findUnique({
@@ -66,6 +73,12 @@ export async function appRoutes(server: FastifyInstance) {
       return { error: "App not found" };
     }
 
+    // Ownership check
+    if (app.builderId !== request.builder.id) {
+      reply.status(403);
+      return { error: "Forbidden - can only access own apps" };
+    }
+
     return {
       id: app.id,
       name: app.name,
@@ -79,12 +92,23 @@ export async function appRoutes(server: FastifyInstance) {
 
   // Rotate API key
   server.post<{ Params: { id: string } }>("/apps/:id/rotate-key", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
+    }
+
     const { id } = request.params;
 
     const app = await prisma.app.findUnique({ where: { id } });
     if (!app) {
       reply.status(404);
       return { error: "App not found" };
+    }
+
+    // Ownership check
+    if (app.builderId !== request.builder.id) {
+      reply.status(403);
+      return { error: "Forbidden - can only modify own apps" };
     }
 
     const newApiKey = generateApiKey();
@@ -103,12 +127,23 @@ export async function appRoutes(server: FastifyInstance) {
 
   // Delete app
   server.delete<{ Params: { id: string } }>("/apps/:id", async (request, reply) => {
+    if (!request.builder) {
+      reply.status(401);
+      return { error: "Unauthorized" };
+    }
+
     const { id } = request.params;
 
     const app = await prisma.app.findUnique({ where: { id } });
     if (!app) {
       reply.status(404);
       return { error: "App not found" };
+    }
+
+    // Ownership check
+    if (app.builderId !== request.builder.id) {
+      reply.status(403);
+      return { error: "Forbidden - can only delete own apps" };
     }
 
     await prisma.app.delete({ where: { id } });

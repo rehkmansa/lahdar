@@ -90,14 +90,28 @@ export async function oauthRoutes(server: FastifyInstance) {
 
     const { appId, externalId, redirectUri, scopes } = parsed.data;
 
-    // Verify app exists
-    const app = await prisma.app.findUnique({ where: { id: appId } });
+    // Verify app exists and get builder
+    const app = await prisma.app.findUnique({
+      where: { id: appId },
+      include: { builder: true },
+    });
     if (!app) {
       reply.status(404);
       return { error: "App not found" };
     }
 
-    const clientId = process.env.GITHUB_CLIENT_ID;
+    // Check for custom OAuth app (BYOK)
+    const customOAuthApp = await prisma.oAuthApp.findUnique({
+      where: {
+        builderId_integration: {
+          builderId: app.builderId,
+          integration: "github",
+        },
+      },
+    });
+
+    // Use custom OAuth app or fallback to shared
+    const clientId = customOAuthApp?.clientId || process.env.GITHUB_CLIENT_ID;
     const stateSecret = process.env.OAUTH_STATE_SECRET;
 
     if (!clientId || !stateSecret) {
@@ -147,6 +161,33 @@ export async function oauthRoutes(server: FastifyInstance) {
 
     const { appId, externalId, redirectUri } = stateData;
 
+    // Get app and check for custom OAuth app (BYOK)
+    const app = await prisma.app.findUnique({
+      where: { id: appId },
+    });
+    if (!app) {
+      reply.status(404);
+      return { error: "App not found" };
+    }
+
+    const customOAuthApp = await prisma.oAuthApp.findUnique({
+      where: {
+        builderId_integration: {
+          builderId: app.builderId,
+          integration: "github",
+        },
+      },
+    });
+
+    // Use custom OAuth app credentials or fallback to shared
+    const finalClientId = customOAuthApp?.clientId || clientId;
+    const finalClientSecret = customOAuthApp?.clientSecret || clientSecret;
+
+    if (!finalClientId || !finalClientSecret) {
+      reply.status(500);
+      return { error: "OAuth credentials not configured" };
+    }
+
     // Exchange code for token
     const tokenResponse = await fetch(GITHUB_TOKEN_URL, {
       method: "POST",
@@ -155,8 +196,8 @@ export async function oauthRoutes(server: FastifyInstance) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        client_id: clientId,
-        client_secret: clientSecret,
+        client_id: finalClientId,
+        client_secret: finalClientSecret,
         code,
       }),
     });

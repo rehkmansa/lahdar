@@ -8,11 +8,18 @@ datasource db {
 
 model Builder {
   id        String   @id @default(uuid())
+  clerkId   String?  @unique
   name      String
   email     String   @unique
+  tier      String   @default("free")
   createdAt DateTime @default(now())
 
-  apps App[]
+  apps       App[]
+  oauthApps  OAuthApp[]
+  quotaUsage QuotaUsage[]
+
+  @@index([clerkId])
+  @@index([tier])
 }
 
 model App {
@@ -95,4 +102,37 @@ model Execution {
   @@index([agentId])
   @@index([capability])
   @@index([executedAt])
+}
+
+model OAuthApp {
+  id           String   @id @default(uuid())
+  builderId    String
+  integration  String
+  clientId     String
+  clientSecret String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  builder Builder @relation(fields: [builderId], references: [id], onDelete: Cascade)
+
+  @@unique([builderId, integration])
+  @@index([builderId])
+}
+
+model QuotaUsage {
+  id        String   @id @default(uuid())
+  builderId String
+  appId     String
+  period    String
+  count     Int      @default(0)
+  resetAt   DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  builder Builder @relation(fields: [builderId], references: [id], onDelete: Cascade)
+
+  @@unique([builderId, appId, period])
+  @@index([builderId, period])
+  @@index([appId, period])
+  @@index([resetAt])
 }

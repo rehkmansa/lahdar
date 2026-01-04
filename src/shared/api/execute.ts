@@ -23,6 +23,7 @@ export interface ExecuteResponse<TResult = unknown> {
   result: TResult;
   executedAt: string;
   durationMs: number;
+  quotaRemaining?: number;
 }
 
 /**
